@@ -109,6 +109,8 @@ jobs:
             target: dmg
             arch: arm64
             rust_target: aarch64-apple-darwin
+            # 7-Zip Deflate for the updater ZIP. The DMG keeps its UDZO format.
+            compression_level: "3"
           - label: Linux x64
             runner: ubuntu-24.04
             platform: linux
@@ -214,6 +216,22 @@ jobs:
             --filter=t3... \
             --filter=@t3tools/scripts...
           wait "$cargo_pid"
+
+      - name: Identify macOS SQLite toolchain
+        if: runner.os == 'macOS'
+        id: sqlite
+        shell: bash
+        run: |
+          set -euo pipefail
+          toolchain="$( { clang --version; xcrun --sdk macosx --show-sdk-build-version; } | shasum -a 256 )"
+          echo "toolchain=${toolchain%% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache macOS SQLite library
+        if: runner.os == 'macOS'
+        uses: actions/cache@v5
+        with:
+          path: node_modules/.cache/sqlite/*/libsqlite3.dylib
+          key: desktop-sqlite-v1-${{ runner.arch }}-${{ steps.sqlite.outputs.toolchain }}-${{ hashFiles('scripts/lib/sqlite-library.ts') }}
 
       # Secrets enter only this macOS step. Decoded credentials are written straight to
       # files and never printed: log masking covers the secret values, not their decodings.
