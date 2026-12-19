@@ -104,7 +104,7 @@ jobs:
       matrix:
         include:
           - label: macOS arm64
-            runner: macos-15
+            runner: ${{ vars.DESKTOP_MACOS_RUNNER || 'macos-15' }}
             platform: mac
             target: dmg
             arch: arm64
@@ -272,8 +272,6 @@ jobs:
             "$keychain_path" > /dev/null
           security list-keychains -d user -s "$keychain_path"
           security find-certificate -c "$MACOS_SIGNING_IDENTITY" "$keychain_path" > /dev/null
-          # electron-builder finds the identity in the keychain search list and notarizes the
-          # app with the App Store Connect API key; finish-mac-artifacts.sh reuses the key.
           {
             echo "CSC_NAME=${MACOS_SIGNING_IDENTITY#Developer ID Application: }"
             echo "APPLE_API_KEY=$notary_key_path"
@@ -285,6 +283,7 @@ jobs:
         shell: bash
         env:
           T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+          T3CODE_DESKTOP_NOTARIZE_DMG: ${{ matrix.platform == 'mac' }}
           # Unset (empty) on Linux: the build script drops empty variables.
           ELECTRON_BUILDER_COMPRESSION_LEVEL: ${{ matrix.compression_level }}
           BUILD_PLATFORM: ${{ matrix.platform }}
@@ -306,12 +305,13 @@ jobs:
             --platform "$BUILD_PLATFORM" --target "$BUILD_TARGET" --arch "$BUILD_ARCH" \
             --build-version "$BUILD_VERSION" "${signed[@]}"
 
-      - name: Sign and notarize the DMG
+      - name: Notarize the DMG and finish the update ZIP
         if: matrix.platform == 'mac'
         shell: bash
         env:
           RELEASE_REPOSITORY: ${{ github.repository }}
           MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+          ELECTRON_BUILDER_COMPRESSION_LEVEL: ${{ matrix.compression_level }}
         run: |
           set -euo pipefail
           NOTARY_KEY_PATH="$APPLE_API_KEY" NOTARY_KEY_ID="$APPLE_API_KEY_ID" \
